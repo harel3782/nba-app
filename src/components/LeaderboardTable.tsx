@@ -366,7 +366,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 
 								return (
 									<tr key={team.id} className="border-b border-white/5 hover:bg-white/5 group">
-										<td className="sticky left-0 bg-[#162032] z-10 p-1.5 sm:p-2 lg:p-4">
+										<td className="sticky left-0 bg-[#162032] z-10 p-1.5 sm:p-2 lg:p-4 pr-4 sm:pr-4 whitespace-nowrap">
 											<div className="flex items-center gap-2 sm:gap-3">
 												<span className="text-gray-500 font-black w-4 text-[11px]">{idx + 1}.</span>
 												<div className="flex items-center justify-center">
@@ -376,9 +376,9 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 												<span className="font-bold text-gray-200 text-xs tracking-wide">{team.id}</span>
 											</div>
 										</td>
-										<td className="hidden sm:table-cell p-1.5 sm:p-2 lg:p-3 text-center bg-black/30 border-l border-white/5 font-bold text-white text-xs">{s?.wins ?? '-'}</td>
-										<td className="hidden sm:table-cell p-1.5 sm:p-2 lg:p-3 text-center bg-black/30 border-l border-white/5 font-bold text-white text-xs">{s?.losses ?? '-'}</td>
-										<td className="hidden sm:table-cell p-1.5 sm:p-2 lg:p-3 text-center bg-black/30 border-l border-white/5 font-bold text-white text-xs">{gbDisplay}</td>
+										<td className="hidden sm:table-cell min-w-[2.75rem] p-1.5 sm:p-2 lg:p-3 text-center bg-black/30 border-l border-white/5 font-bold text-white text-xs whitespace-nowrap">{s?.wins ?? '-'}</td>
+										<td className="hidden sm:table-cell min-w-[2.75rem] p-1.5 sm:p-2 lg:p-3 text-center bg-black/30 border-l border-white/5 font-bold text-white text-xs whitespace-nowrap">{s?.losses ?? '-'}</td>
+										<td className="hidden sm:table-cell min-w-[3rem] p-1.5 sm:p-2 lg:p-3 text-center bg-black/30 border-l border-white/5 font-bold text-white text-xs whitespace-nowrap">{gbDisplay}</td>
 										{leaderboard.map((user) => (
 											<td key={user.user_id} className={`p-2 text-center border-l border-white/5 ${user.user_id === currentUserId ? 'bg-orange-900/10' : ''}`}>
 												{renderPredictionBadge(predictionsMap[team.id]?.[user.user_id], actualRank)}
@@ -490,7 +490,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 				)}
 			</div>
 			<div className="w-full hidden sm:flex flex-col xl:flex-row gap-8 items-start">
-				<div className="hidden sm:flex w-full gap-8">
+				<div className="flex flex-col xl:flex-row w-full gap-8">
 					{renderConferenceTable('Western', westTeams, 'West')}
 					{renderConferenceTable('Eastern', eastTeams, 'East')}
 				</div>
