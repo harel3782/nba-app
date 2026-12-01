@@ -36,6 +36,8 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 	const [standings, setStandings] = useState<Record<string, Standing>>({});
 	const [predictionsMap, setPredictionsMap] = useState<Record<string, Record<string, number>>>({});
 	const [loadError, setLoadError] = useState(false);
+	const [openUserId, setOpenUserId] = useState<string | null>(currentUserId);
+	const [openConf, setOpenConf] = useState<'West' | 'East'>('West');
 
 	useEffect(() => {
 		if (leagueId) {
@@ -132,43 +134,85 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 		);
 	};
 
-	const renderMobileCards = (teams: Team[]) => {
-		return (
-			<div className="space-y-3 px-2">
-				{teams.map((team, idx) => {
-					const s = standings[team.id];
-					const actualRank = s?.actual_rank;
-					return (
-						<div key={team.id} className="bg-black/40 border border-white/10 rounded-lg p-3 shadow-lg backdrop-blur-sm">
-							<div className="flex items-center justify-between mb-3">
-								<div className="flex items-center gap-2">
-									<span className="text-gray-500 font-black text-sm w-5">{idx + 1}.</span>
-									<div className="flex items-center justify-center w-4">
-										{renderTrend(team.id)}
-									</div>
-									<img src={team.logo} alt={team.id} className="w-5 h-5 object-contain" />
-									<span className="font-bold text-gray-100 text-xs">{team.id}</span>
+	// Phone layout: one row per player; tapping a row opens that player's picks against the actual standings.
+	const renderMobilePlayers = (westTeams: Team[], eastTeams: Team[], leaderScore: number) => (
+		<ul className="space-y-2">
+			{leaderboard.map((user) => {
+				const isMe = user.user_id === currentUserId;
+				const isOpen = openUserId === user.user_id;
+				const diff = user.total_score - leaderScore;
+				const tiedOnTotal = leaderboard.some(o => o.user_id !== user.user_id && o.total_score === user.total_score);
+				const teams = openConf === 'West' ? westTeams : eastTeams;
+				const status = diff !== 0 ? `${-diff} pts behind` : user.rank === 1 ? 'Leader' : 'Tied on points';
+				return (
+					<li key={user.user_id} className={`rounded-xl border ${isMe ? 'bg-orange-500/15 border-orange-500/30' : 'bg-white/5 border-white/10'}`}>
+						<button
+							type="button"
+							onClick={() => setOpenUserId(isOpen ? null : user.user_id)}
+							aria-expanded={isOpen}
+							className="w-full min-h-14 flex items-center gap-3 px-3 py-2 text-left rounded-xl active:bg-white/10 transition-colors"
+						>
+							<span className="w-6 shrink-0 text-sm font-black text-gray-400">{user.rank}.</span>
+							<span className="flex-1 min-w-0">
+								<span className="flex items-center gap-1.5 min-w-0">
+									<span className={`font-bold truncate ${isMe ? 'text-orange-200' : 'text-gray-100'}`}>
+										{isMe && currentUserName ? currentUserName : user.username}
+									</span>
+									{tiedOnTotal && (
+										<span className="shrink-0 text-[11px] font-black text-yellow-400/90 bg-yellow-500/10 border border-yellow-500/20 rounded px-1">
+											🎯{user.exact_picks}
+										</span>
+									)}
+								</span>
+								<span className="block text-[11px] text-gray-400">{status}</span>
+							</span>
+							<span className="text-xl font-black text-green-400">{user.total_score || 0}</span>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`w-5 h-5 shrink-0 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}>
+								<path d="m6 9 6 6 6-6" />
+							</svg>
+						</button>
+						{isOpen && (
+							<div className="px-3 pb-3">
+								<div className="flex gap-2 mb-3">
+									{(['West', 'East'] as const).map((c) => (
+										<button
+											key={c}
+											type="button"
+											onClick={() => setOpenConf(c)}
+											className={`flex-1 min-h-11 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${openConf === c ? 'bg-[#1D428A] text-white' : 'bg-white/5 text-gray-300'}`}
+										>
+											{c} · {(c === 'West' ? user.west_score : user.east_score) || 0} pts
+										</button>
+									))}
 								</div>
-								<div className="text-gray-300 text-xs">Rank {actualRank || '-'} · {s?.wins ?? '-'}-{s?.losses ?? '-'}</div>
+								<div className="flex justify-between text-[11px] text-gray-400 mb-1 px-1">
+									<span>Actual standings</span>
+									<span>🎯 {user.exact_picks} exact · Pick</span>
+								</div>
+								<ol className="divide-y divide-white/5">
+									{teams.map((team) => {
+										const s = standings[team.id];
+										return (
+											<li key={team.id} className="flex items-center gap-2 py-1.5 px-1">
+												<span className="w-5 shrink-0 text-right text-xs font-black text-gray-400">{s?.actual_rank ?? '-'}</span>
+												{renderTrend(team.id)}
+												<img src={team.logo} alt="" className="w-6 h-6 shrink-0 object-contain" />
+												<span className="flex-1 min-w-0 text-sm font-bold text-gray-200">
+													{team.id}
+													{s && <span className="ml-1.5 text-[11px] font-normal text-gray-400">{s.wins}-{s.losses}</span>}
+												</span>
+												{renderPredictionBadge(predictionsMap[team.id]?.[user.user_id], s?.actual_rank)}
+											</li>
+										);
+									})}
+								</ol>
 							</div>
-							<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-								{leaderboard.map((user) => (
-									<div key={user.user_id} className="text-center">
-										<div className={`text-xs font-bold mb-1 truncate ${user.user_id === currentUserId ? 'text-orange-300' : 'text-gray-300'}`}>
-											{user.user_id === currentUserId && currentUserName ? currentUserName : user.username}
-										</div>
-										<div className="flex justify-center">
-											{renderPredictionBadge(predictionsMap[team.id]?.[user.user_id], actualRank)}
-										</div>
-									</div>
-								))}
-							</div>
-						</div>
-					);
-				})}
-			</div>
-		);
-	};
+						)}
+					</li>
+				);
+			})}
+		</ul>
+	);
 
 	const renderConferenceTable = (title: string, teams: Team[], conf: 'West' | 'East') => {
 		const leaderTeam = teams[0];
@@ -248,7 +292,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 
 	return (
 		<div className="w-full flex flex-col gap-8 items-center max-w-full">
-			<div className="w-full max-w-2xl bg-black/40 rounded-3xl border border-white/10 p-5 shadow-2xl backdrop-blur-xl relative">
+			<div className="w-full max-w-2xl bg-black/40 rounded-3xl border border-white/10 p-3 sm:p-5 shadow-2xl backdrop-blur-xl relative">
 				<div className="flex items-center justify-between gap-3 mb-5">
 					<h4 className="text-[11px] font-black uppercase tracking-[0.4em] text-orange-400 italic">Overall Scoreboard</h4>
 					<div className="flex items-center gap-3">
@@ -271,7 +315,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 						/>
 					</div>
 				</div>
-				<div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center border-b border-white/10 pb-3 mb-3 text-[10px] sm:text-xs font-black text-gray-500 uppercase tracking-widest">
+				<div className="hidden sm:grid grid-cols-3 sm:grid-cols-5 gap-2 text-center border-b border-white/10 pb-3 mb-3 text-[10px] sm:text-xs font-black text-gray-500 uppercase tracking-widest">
 					<div className="text-left pl-3">Player</div>
 					<div className="hidden sm:block">West</div>
 					<div className="hidden sm:block">East</div>
@@ -293,7 +337,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 							const diff = user.total_score - leaderScore;
 							const tiedOnTotal = leaderboard.some(o => o.user_id !== user.user_id && o.total_score === user.total_score);
 							return (
-								<div key={user.user_id} className={`grid grid-cols-3 sm:grid-cols-5 gap-2 text-center py-2.5 rounded-xl transition-all ${user.user_id === currentUserId ? 'bg-orange-500/15 border border-orange-500/30 shadow-lg' : 'hover:bg-white/5 border border-transparent'}`}>
+								<div key={user.user_id} className={`hidden sm:grid grid-cols-3 sm:grid-cols-5 gap-2 text-center py-2.5 rounded-xl transition-all ${user.user_id === currentUserId ? 'bg-orange-500/15 border border-orange-500/30 shadow-lg' : 'hover:bg-white/5 border border-transparent'}`}>
 									<div className="text-left pl-2 sm:pl-3 flex items-center gap-1.5 sm:gap-2.5 min-w-0">
 										<span className="text-[11px] font-black text-gray-400 flex-shrink-0">{user.rank}.</span>
 										<span className="font-bold text-gray-100 text-xs truncate">
@@ -314,17 +358,12 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 						})
 					)}
 				</div>
+				{leaderboard.length > 0 && <div className="sm:hidden">{renderMobilePlayers(westTeams, eastTeams, leaderScore)}</div>}
 				{leaderboard.some(u => leaderboard.some(o => o.user_id !== u.user_id && o.total_score === u.total_score)) && (
 					<p className="text-xs text-gray-400 mt-3">🎯 = exact picks, used to break ties</p>
 				)}
 			</div>
-			<div className="w-full flex flex-col xl:flex-row gap-8 items-start">
-				<div className="sm:hidden w-full">
-					<h2 className="text-2xl font-black uppercase italic tracking-tighter text-white mb-4">West</h2>
-					{renderMobileCards(westTeams)}
-					<h2 className="text-2xl font-black uppercase italic tracking-tighter text-white mb-4 mt-6">East</h2>
-					{renderMobileCards(eastTeams)}
-				</div>
+			<div className="w-full hidden sm:flex flex-col xl:flex-row gap-8 items-start">
 				<div className="hidden sm:flex w-full gap-8">
 					{renderConferenceTable('Western', westTeams, 'West')}
 					{renderConferenceTable('Eastern', eastTeams, 'East')}
