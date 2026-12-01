@@ -38,6 +38,9 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 	const [loadError, setLoadError] = useState(false);
 	const [openUserId, setOpenUserId] = useState<string | null>(currentUserId);
 	const [openConf, setOpenConf] = useState<'West' | 'East'>('West');
+	const [mobileView, setMobileView] = useState<'ranking' | 'h2h'>('ranking');
+	const [rivalId, setRivalId] = useState<string | null>(null);
+	const [differOnly, setDifferOnly] = useState(true);
 
 	useEffect(() => {
 		if (leagueId) {
@@ -173,22 +176,22 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 						</button>
 						{isOpen && (
 							<div className="px-3 pb-3">
-								<div className="flex gap-2 mb-3">
-									{(['West', 'East'] as const).map((c) => (
-										<button
-											key={c}
-											type="button"
-											onClick={() => setOpenConf(c)}
-											className={`flex-1 min-h-11 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${openConf === c ? 'bg-[#1D428A] text-white' : 'bg-white/5 text-gray-300'}`}
-										>
-											{c} · {(c === 'West' ? user.west_score : user.east_score) || 0} pts
-										</button>
-									))}
+								<div className="mb-3">
+									{conferenceSwitch((c) => `${c} · ${(c === 'West' ? user.west_score : user.east_score) || 0} pts`)}
 								</div>
 								<div className="flex justify-between text-[11px] text-gray-400 mb-1 px-1">
 									<span>Actual standings</span>
 									<span>🎯 {user.exact_picks} exact · Pick</span>
 								</div>
+								{!isMe && leaderboard.some(u => u.user_id === currentUserId) && (
+									<button
+										type="button"
+										onClick={() => { setRivalId(user.user_id); setMobileView('h2h'); }}
+										className="w-full min-h-11 mb-2 rounded-lg border border-orange-500/30 bg-orange-500/10 text-xs font-black uppercase tracking-wider text-orange-300 active:bg-orange-500/20"
+									>
+										Compare with you
+									</button>
+								)}
 								<ol className="divide-y divide-white/5">
 									{teams.map((team) => {
 										const s = standings[team.id];
@@ -213,6 +216,113 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 			})}
 		</ul>
 	);
+
+	const conferenceSwitch = (label: (c: 'West' | 'East') => string) => (
+		<div className="flex gap-2">
+			{(['West', 'East'] as const).map((c) => (
+				<button
+					key={c}
+					type="button"
+					onClick={() => setOpenConf(c)}
+					className={`flex-1 min-h-11 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${openConf === c ? 'bg-[#1D428A] text-white' : 'bg-white/5 text-gray-300'}`}
+				>
+					{label(c)}
+				</button>
+			))}
+		</div>
+	);
+
+	// Phone layout: you against one rival, defaulting to the player just above you (or second place if you lead).
+	const renderHeadToHead = (westTeams: Team[], eastTeams: Team[]) => {
+		const me = leaderboard.find(u => u.user_id === currentUserId);
+		const others = leaderboard.filter(u => u.user_id !== currentUserId);
+		if (!me || others.length === 0) {
+			return <p className="text-center py-6 text-xs text-gray-400">Head-to-head needs at least one other player in this league.</p>;
+		}
+
+		const myIndex = leaderboard.indexOf(me);
+		const rival = others.find(u => u.user_id === rivalId) ?? (myIndex > 0 ? leaderboard[myIndex - 1] : others[0]);
+		const myName = currentUserName || me.username;
+		const teams = openConf === 'West' ? westTeams : eastTeams;
+		const differs = (t: Team) => predictionsMap[t.id]?.[me.user_id] !== predictionsMap[t.id]?.[rival.user_id];
+		const differCount = teams.filter(differs).length;
+		const shown = differOnly ? teams.filter(differs) : teams;
+		const gap = me.total_score - rival.total_score;
+
+		return (
+			<div className="space-y-3">
+				<div className="flex gap-2 overflow-x-auto pb-1">
+					{others.map((u) => (
+						<button
+							key={u.user_id}
+							type="button"
+							onClick={() => setRivalId(u.user_id)}
+							className={`shrink-0 min-h-11 px-4 rounded-full border text-sm font-bold whitespace-nowrap transition-colors ${u.user_id === rival.user_id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-white/5 border-white/10 text-gray-300'}`}
+						>
+							{u.rank}. {u.username}
+						</button>
+					))}
+				</div>
+
+				<div className="grid grid-cols-2 gap-2">
+					{[{ u: me, name: myName, mine: true }, { u: rival, name: rival.username, mine: false }].map(({ u, name, mine }) => (
+						<div key={u.user_id} className={`rounded-xl p-3 text-center border ${mine ? 'bg-orange-500/15 border-orange-500/30' : 'bg-white/5 border-white/10'}`}>
+							<div className={`text-xs font-bold truncate ${mine ? 'text-orange-200' : 'text-gray-300'}`}>{name}</div>
+							<div className="text-2xl font-black text-green-400">{u.total_score || 0}</div>
+							<div className="text-[11px] text-gray-400">W {u.west_score || 0} · E {u.east_score || 0} · 🎯{u.exact_picks}</div>
+						</div>
+					))}
+				</div>
+				<p className="text-center text-xs font-bold text-gray-300">
+					{gap > 0 ? `You lead by ${gap}` : gap < 0 ? `${rival.username} leads by ${-gap}` : 'Level on points'}
+				</p>
+
+				{conferenceSwitch((c) => c)}
+				<div className="flex gap-2">
+					<button
+						type="button"
+						onClick={() => setDifferOnly(true)}
+						className={`flex-1 min-h-11 rounded-lg text-xs font-bold transition-colors ${differOnly ? 'bg-white/15 text-white' : 'bg-white/5 text-gray-300'}`}
+					>
+						Different picks ({differCount})
+					</button>
+					<button
+						type="button"
+						onClick={() => setDifferOnly(false)}
+						className={`flex-1 min-h-11 rounded-lg text-xs font-bold transition-colors ${!differOnly ? 'bg-white/15 text-white' : 'bg-white/5 text-gray-300'}`}
+					>
+						All {teams.length}
+					</button>
+				</div>
+
+				<div className="grid grid-cols-[3.5rem_1fr_3.5rem] gap-2 text-[11px] text-gray-400 px-1">
+					<span className="text-center truncate">You</span>
+					<span className="text-center">Team (actual)</span>
+					<span className="text-center truncate">{rival.username}</span>
+				</div>
+				{shown.length === 0 ? (
+					<p className="text-center py-4 text-xs text-gray-400">You picked the same spot for every {openConf} team.</p>
+				) : (
+					<ol className="divide-y divide-white/5">
+						{shown.map((team) => {
+							const s = standings[team.id];
+							return (
+								<li key={team.id} className="grid grid-cols-[3.5rem_1fr_3.5rem] items-center gap-2 py-1.5 px-1">
+									{renderPredictionBadge(predictionsMap[team.id]?.[me.user_id], s?.actual_rank)}
+									<span className="flex items-center justify-center gap-1.5 min-w-0">
+										<img src={team.logo} alt="" className="w-6 h-6 shrink-0 object-contain" />
+										<span className="text-sm font-bold text-gray-200">{team.id}</span>
+										<span className="text-[11px] text-gray-400">({s?.actual_rank ?? '-'})</span>
+									</span>
+									{renderPredictionBadge(predictionsMap[team.id]?.[rival.user_id], s?.actual_rank)}
+								</li>
+							);
+						})}
+					</ol>
+				)}
+			</div>
+		);
+	};
 
 	const renderConferenceTable = (title: string, teams: Team[], conf: 'West' | 'East') => {
 		const leaderTeam = teams[0];
@@ -358,7 +468,23 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 						})
 					)}
 				</div>
-				{leaderboard.length > 0 && <div className="sm:hidden">{renderMobilePlayers(westTeams, eastTeams, leaderScore)}</div>}
+				{leaderboard.length > 0 && (
+					<div className="sm:hidden space-y-3">
+						<div className="flex gap-1 p-1 rounded-xl bg-black/40 border border-white/10">
+							{([['ranking', 'Rankings'], ['h2h', 'Head-to-head']] as const).map(([v, label]) => (
+								<button
+									key={v}
+									type="button"
+									onClick={() => setMobileView(v)}
+									className={`flex-1 min-h-11 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${mobileView === v ? 'bg-orange-600 text-white' : 'text-gray-300'}`}
+								>
+									{label}
+								</button>
+							))}
+						</div>
+						{mobileView === 'ranking' ? renderMobilePlayers(westTeams, eastTeams, leaderScore) : renderHeadToHead(westTeams, eastTeams)}
+					</div>
+				)}
 				{leaderboard.some(u => leaderboard.some(o => o.user_id !== u.user_id && o.total_score === u.total_score)) && (
 					<p className="text-xs text-gray-400 mt-3">🎯 = exact picks, used to break ties</p>
 				)}
