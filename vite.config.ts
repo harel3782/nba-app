@@ -15,16 +15,20 @@ export default defineConfig({
 				theme_color: '#1D428A',
 				background_color: '#0f172a',
 				display: 'standalone',
+				start_url: '/',
+				scope: '/',
 				icons: [
 					{
 						src: 'logo.png',
 						sizes: '192x192',
 						type: 'image/png',
+						purpose: 'any',
 					},
 					{
 						src: 'logo.png',
 						sizes: '512x512',
 						type: 'image/png',
+						purpose: 'any maskable',
 					},
 				],
 			},
