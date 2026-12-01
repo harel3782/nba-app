@@ -18,6 +18,7 @@ interface Props {
 export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Props) {
 	const [teams, setTeams] = useState<Team[]>([]);
 	const [initialLoad, setInitialLoad] = useState(true);
+	const [loadError, setLoadError] = useState(false);
 	const [actualStandings, setActualStandings] = useState<Record<string, number>>({});
 
 	const conferenceTeams = NBA_TEAMS.filter((t) => t.conference === conference);
@@ -37,13 +38,22 @@ export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Pr
 			setInitialLoad(true);
 		}
 
-		const { data: predData } = await supabase
+		const { data: predData, error: predError } = await supabase
 			.from('user_regular_picks')
 			.select('team_id, predicted_rank')
 			.eq('user_id', userId)
 			.eq('league_id', leagueId)
 			.in('team_id', conferenceTeams.map((t) => t.id))
 			.order('predicted_rank', { ascending: true });
+
+		// Showing the default order after a failed load would let Save overwrite the real picks.
+		if (predError) {
+			console.error('Error loading picks:', predError);
+			setLoadError(true);
+			setInitialLoad(false);
+			return;
+		}
+		setLoadError(false);
 
 		const { data: actualData } = await supabase
 			.from('official_regular_standings')
@@ -77,7 +87,19 @@ export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Pr
 		setTeams(items);
 	};
 
+	const moveTeam = (index: number, delta: -1 | 1) => {
+		const target = index + delta;
+		if (isLocked || target < 0 || target >= teams.length) return;
+		const items = Array.from(teams);
+		[items[index], items[target]] = [items[target], items[index]];
+		setTeams(items);
+	};
+
 	async function savePredictions(): Promise<boolean> {
+		if (loadError) {
+			alert(`Your ${conference} picks didn't load, so saving now could overwrite them. Tap Retry first.`);
+			return false;
+		}
 		if (isLocked || teams.length === 0) return false;
 		const predictionsToUpsert = teams.map((team, index) => ({
 			user_id: userId,
@@ -96,10 +118,21 @@ export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Pr
 		return true;
 	}
 
+	if (loadError) {
+		return (
+			<div className="w-full p-6 rounded-xl border border-red-500/30 bg-red-900/20 text-center space-y-4">
+				<p className="text-red-300 font-bold">Couldn't load your {conference} picks.</p>
+				<button onClick={loadUserPredictionsAndStandings} className="min-h-11 px-6 rounded-lg bg-white/10 text-white font-bold active:scale-95 transition-all">
+					Retry
+				</button>
+			</div>
+		);
+	}
+
 	if (initialLoad && teams.length === 0) return <div className="text-white/50 text-center p-10 font-black italic animate-pulse">LOADING TEAMS...</div>;
 
 	return (
-		<div className="w-full p-6 lg:p-8 rounded-xl border transition-all bg-black/20 border-white/10 shadow-lg relative">
+		<div className="w-full p-3 sm:p-6 lg:p-8 rounded-xl border transition-all bg-black/20 border-white/10 shadow-lg relative">
 			{initialLoad && teams.length > 0 && (
 				<div className="absolute top-4 right-6">
 					<div className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></div>
@@ -110,7 +143,7 @@ export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Pr
 				{isLocked ? (
 					<span className="text-xs font-bold text-red-400 bg-red-900/30 px-3 py-1.5 rounded border border-red-500/30">🔒 LOCKED</span>
 				) : (
-					<span className="text-xs font-normal text-blue-200 mt-1 bg-blue-900/20 px-3 py-1 rounded-full border border-blue-500/20">Drag to reorder</span>
+					<span className="text-xs font-normal text-blue-200 mt-1 bg-blue-900/20 px-3 py-1 rounded-full border border-blue-500/20">Drag ☰ or use arrows</span>
 				)}
 			</h2>
 
@@ -134,7 +167,7 @@ export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Pr
 
 									const arrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '✔';
 									diffIndicator = (
-										<div className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border font-black text-[12px] min-w-[3.5rem] transition-all ${colorClass}`}>
+										<div className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-md border font-black text-[12px] min-w-[3rem] sm:min-w-[3.5rem] transition-all ${colorClass}`}>
 											<span>{arrow}</span>
 											{absDiff !== 0 && <span>{absDiff}</span>}
 										</div>
@@ -144,21 +177,27 @@ export function BettingBoard({ conference, userId, leagueId, isLocked, ref }: Pr
 								return (
 									<Draggable key={team.id} draggableId={team.id} index={index} isDragDisabled={isLocked}>
 										{(provided, snapshot) => (
-											<li ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
-												className={`relative p-3 md:p-4 rounded-lg flex items-center justify-between transition-all border ${snapshot.isDragging ? 'bg-[#1D428A] shadow-2xl scale-105 z-50 ring-2 ring-orange-500 border-orange-400' : 'bg-gray-800 border-gray-700'}`}>
-												<div className="flex items-center gap-4 md:gap-5">
-													<span className={`font-black w-6 text-right text-lg md:text-xl ${predictedRank <= 6 ? 'text-green-400' : predictedRank <= 10 ? 'text-orange-400' : 'text-gray-500'}`}>
+											<li ref={provided.innerRef} {...provided.draggableProps}
+												className={`relative p-2 sm:p-3 md:p-4 rounded-lg flex items-center justify-between gap-2 transition-all border ${snapshot.isDragging ? 'bg-[#1D428A] shadow-2xl scale-105 z-50 ring-2 ring-orange-500 border-orange-400' : 'bg-gray-800 border-gray-700'}`}>
+												<div className="flex items-center gap-2 sm:gap-4 md:gap-5 min-w-0">
+													<span className={`font-black w-6 shrink-0 text-right text-lg md:text-xl ${predictedRank <= 6 ? 'text-green-400' : predictedRank <= 10 ? 'text-orange-400' : 'text-gray-400'}`}>
 														{predictedRank}.
 													</span>
-													<img src={team.logo} alt={team.name} className="w-10 h-10 md:w-11 md:h-11 object-contain drop-shadow-md" draggable={false} />
-													<div className="flex flex-col">
-														<span className="font-bold text-gray-200 text-sm md:text-base tracking-wide">{team.name}</span>
-														<span className="text-xs uppercase tracking-wider text-gray-500 font-medium">{team.id}</span>
+													<img src={team.logo} alt={team.name} className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 shrink-0 object-contain drop-shadow-md" draggable={false} />
+													<div className="flex flex-col min-w-0">
+														<span className="font-bold text-gray-200 text-sm md:text-base tracking-wide leading-tight break-words">{team.name}</span>
+														<span className="text-xs uppercase tracking-wider text-gray-400 font-medium">{team.id}</span>
 													</div>
 												</div>
-												<div className="flex items-center gap-3 md:gap-4">
+												<div className="flex items-center gap-1 sm:gap-3 md:gap-4 shrink-0">
 													{diffIndicator}
-													{!isLocked && <div className="text-gray-500 hover:text-white transition-colors ml-2 cursor-grab">☰</div>}
+													{!isLocked && (
+														<>
+															<button type="button" onClick={() => moveTeam(index, -1)} disabled={index === 0} aria-label={`Move ${team.name} up`} className="w-10 h-11 flex items-center justify-center rounded-md bg-white/5 text-gray-300 active:bg-white/20 disabled:opacity-30">▲</button>
+															<button type="button" onClick={() => moveTeam(index, 1)} disabled={index === teams.length - 1} aria-label={`Move ${team.name} down`} className="w-10 h-11 flex items-center justify-center rounded-md bg-white/5 text-gray-300 active:bg-white/20 disabled:opacity-30">▼</button>
+															<div {...provided.dragHandleProps} aria-label={`Drag ${team.name}`} className="w-10 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors cursor-grab touch-none">☰</div>
+														</>
+													)}
 												</div>
 											</li>
 										)}

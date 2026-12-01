@@ -175,7 +175,7 @@ function App() {
 				onLogout={() => supabase.auth.signOut()} 
 			/>
 			
-			<main className="w-full max-w-full p-4 md:p-8 flex flex-col items-center">
+			<main className="w-full max-w-full p-2 sm:p-4 md:p-8 flex flex-col items-center">
 				
 				{isSuperAdmin && showAdminPanel && <AdminPanel />}
 				
@@ -203,12 +203,13 @@ function App() {
 							}}
 						/>
 						
-						<nav className="flex flex-wrap gap-2 mb-10 bg-black/40 p-1.5 rounded-2xl border border-white/5 w-fit mx-auto shadow-2xl backdrop-blur-xl justify-center">
+						{/* Bottom bar on phones (thumb reach), inline pill on larger screens. */}
+						<nav className="fixed bottom-0 inset-x-0 z-50 flex gap-1 bg-[#0b1630]/95 border-t border-white/10 p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl sm:static sm:w-fit sm:mx-auto sm:mb-10 sm:gap-2 sm:justify-center sm:bg-black/40 sm:border sm:border-white/5 sm:rounded-2xl sm:pb-1.5">
 							{TABS.map((t) => (
 								<button
 									key={t}
 									onClick={() => setActiveTab(t)}
-									className={`px-5 sm:px-10 py-3 rounded-xl text-xs font-black uppercase transition-all ${activeTab === t ? 'bg-orange-600 text-white shadow-lg' : 'text-gray-500 hover:text-gray-300'}`}
+									className={`flex-1 sm:flex-none min-h-11 px-3 sm:px-10 py-3.5 rounded-xl text-xs font-black uppercase transition-all active:scale-95 ${activeTab === t ? 'bg-orange-600 text-white shadow-lg' : 'text-gray-300 hover:text-white'}`}
 								>
 									{t === 'bracket' ? 'Playoffs' : t}
 								</button>
@@ -233,7 +234,7 @@ function App() {
 					</div>
 				) : (
 					<div className="text-center py-20 text-white/50 animate-pulse w-full">
-						<h3 className="text-2xl font-bold italic tracking-tighter">👈 SELECT OR CREATE A LEAGUE TO START</h3>
+						<h3 className="text-2xl font-bold italic tracking-tighter">👆 SELECT OR CREATE A LEAGUE ABOVE TO START</h3>
 					</div>
 				)}
 			</main>

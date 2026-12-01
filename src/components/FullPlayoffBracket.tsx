@@ -18,26 +18,36 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 	const [loading, setLoading] = useState(true);
 	const [isSaving, setIsSaving] = useState(false);
 	const [saveSuccess, setSaveSuccess] = useState(false);
-	
+	const [loadError, setLoadError] = useState(false);
+
 	const [westSeeds, setWestSeeds] = useState<Team[]>([]);
 	const [eastSeeds, setEastSeeds] = useState<Team[]>([]);
 	const [picks, setPicks] = useState<Record<string, BracketPick>>({});
 
 	useEffect(() => {
-		if (userId && leagueId) {
-			loadActualStandingsForBracket();
-			loadBracketPicks();
-		}
+		if (userId && leagueId) loadAll();
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [userId, leagueId]);
 
-	async function loadActualStandingsForBracket() {
+	async function loadAll() {
+		setLoadError(false);
+		const [standingsOk, picksOk] = await Promise.all([loadActualStandingsForBracket(), loadBracketPicks()]);
+		// save_bracket_picks replaces every pick, so saving after a failed load would wipe the bracket.
+		if (!standingsOk || !picksOk) setLoadError(true);
+	}
+
+	async function loadActualStandingsForBracket(): Promise<boolean> {
 		// Only show global loading if seeds are empty
 		if (westSeeds.length === 0) {
 			setLoading(true);
 		}
-		
-		const { data } = await supabase.from('official_regular_standings').select('team_id, actual_rank');
+
+		const { data, error } = await supabase.from('official_regular_standings').select('team_id, actual_rank');
+		if (error) {
+			console.error('Error loading standings:', error);
+			setLoading(false);
+			return false;
+		}
 		const sMap: Record<string, number> = {};
 		data?.forEach(s => { sMap[s.team_id] = s.actual_rank; });
 		
@@ -48,10 +58,15 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 		setWestSeeds([...wTeams].sort(sortFn).slice(0, 10));
 		setEastSeeds([...eTeams].sort(sortFn).slice(0, 10));
 		setLoading(false);
+		return true;
 	}
 
-	async function loadBracketPicks() {
-		const { data } = await supabase.from('user_bracket_picks').select('*').eq('user_id', userId).eq('league_id', leagueId);
+	async function loadBracketPicks(): Promise<boolean> {
+		const { data, error } = await supabase.from('user_bracket_picks').select('*').eq('user_id', userId).eq('league_id', leagueId);
+		if (error) {
+			console.error('Error loading bracket picks:', error);
+			return false;
+		}
 		if (data) {
 			const loaded: Record<string, BracketPick> = {};
 			data.forEach(row => {
@@ -60,10 +75,11 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 			});
 			setPicks(loaded);
 		}
+		return true;
 	}
 
 	async function saveBracket() {
-		if (isLocked) return;
+		if (isLocked || loadError) return;
 		setIsSaving(true);
 		const toSave = Object.entries(picks)
 			.filter(([, p]) => p.team)
@@ -143,22 +159,22 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 		const current = picks[stageKey] || { team: null, games: stageKey.includes('_PI_') ? 1 : 4 };
 		const isSelected = (t?: Team | null) => current.team && t && current.team.id === t.id;
 		return (
-			<div className={`flex flex-col bg-[#0f172a] rounded-lg w-20 sm:w-24 md:w-28 lg:w-32 overflow-hidden shadow-xl border ${isFinals ? 'border-yellow-500/50' : 'border-white/10'}`}>
-				<div className="text-[8px] sm:text-[10px] font-black uppercase py-0.5 sm:py-1 bg-black/40 text-gray-400 text-center">{label}</div>
-				<div className="p-0.5 sm:p-1 space-y-0.5 sm:space-y-1">
+			<div className={`flex flex-col bg-[#0f172a] rounded-lg w-32 overflow-hidden shadow-xl border ${isFinals ? 'border-yellow-500/50' : 'border-white/10'}`}>
+				<div className="text-[10px] sm:text-xs font-black uppercase py-1 bg-black/40 text-gray-300 text-center">{label}</div>
+				<div className="p-1 space-y-1">
 					{[ {t: teamA, s: seedA}, {t: teamB, s: seedB} ].map((item, i) => (
 						<button key={i} disabled={!item.t || isLocked} onClick={() => makePick(stageKey, item.t ?? null)}
-							className={`w-full flex items-center gap-1 sm:gap-1.5 p-0.5 sm:p-1 rounded transition-colors text-[8px] sm:text-[10px] font-bold ${isSelected(item.t) ? 'bg-orange-500/20 border border-orange-500' : 'bg-white/5 border border-transparent'}`}>
-							<span className="text-gray-500 w-3 text-right text-[9px]">{item.s}</span>
-							{item.t ? (<><img src={item.t.logo} alt={item.t.id} className="w-4 h-4 object-contain" /> <span className={isSelected(item.t) ? 'text-orange-400' : 'text-gray-300'}>{item.t.id}</span></>) : <span className="text-gray-600 italic text-[9px]">TBD</span>}
+							className={`w-full min-h-11 flex items-center gap-1.5 p-1.5 rounded transition-colors text-xs font-bold active:bg-white/15 disabled:opacity-50 ${isSelected(item.t) ? 'bg-orange-500/20 border border-orange-500' : 'bg-white/5 border border-transparent'}`}>
+							<span className="text-gray-400 w-4 text-right text-[11px]">{item.s}</span>
+							{item.t ? (<><img src={item.t.logo} alt={item.t.id} className="w-5 h-5 object-contain" /> <span className={isSelected(item.t) ? 'text-orange-400' : 'text-gray-200'}>{item.t.id}</span></>) : <span className="text-gray-400 italic text-[11px]">TBD</span>}
 						</button>
 					))}
 				</div>
 				{!stageKey.includes('_PI_') && current.team && (
-					<div className="flex border-t border-white/5 bg-black/20 p-1 justify-center gap-1">
+					<div className="grid grid-cols-2 gap-1 border-t border-white/5 bg-black/20 p-1">
 						{[4, 5, 6, 7].map(g => (
-							<button key={g} disabled={isLocked} onClick={() => updateGames(stageKey, g)}
-								className={`w-6 h-6 flex items-center justify-center rounded text-[9px] font-black ${current.games === g ? 'bg-orange-500 text-white' : 'text-gray-500 hover:text-gray-300'}`}>{g}</button>
+							<button key={g} disabled={isLocked} onClick={() => updateGames(stageKey, g)} aria-label={`${g} games`}
+								className={`h-10 flex items-center justify-center rounded text-xs font-black active:scale-95 disabled:opacity-50 ${current.games === g ? 'bg-orange-500 text-white' : 'bg-white/5 text-gray-300 hover:text-white'}`}>{g}</button>
 						))}
 					</div>
 				)}
@@ -167,6 +183,17 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 	};
 
 	const getLoser = (tA?: Team | null, tB?: Team | null, winner?: Team | null) => (winner && tA && tB) ? (winner.id === tA.id ? tB : tA) : null;
+
+	if (loadError) {
+		return (
+			<div className="max-w-md mx-4 sm:mx-auto p-6 rounded-xl border border-red-500/30 bg-red-900/20 text-center space-y-4">
+				<p className="text-red-300 font-bold">Couldn't load your bracket.</p>
+				<button onClick={loadAll} className="min-h-11 px-6 rounded-lg bg-white/10 text-white font-bold active:scale-95 transition-all">
+					Retry
+				</button>
+			</div>
+		);
+	}
 
 	if (loading && westSeeds.length === 0) return <div className="text-center py-20 animate-pulse text-orange-500 font-black italic">REFRESHING BRACKET...</div>;
 
@@ -177,8 +204,9 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 					<div className="w-2 h-2 bg-orange-500 rounded-full animate-ping"></div>
 				</div>
 			)}
-			<div className="w-full overflow-x-auto scrollbar-hide lg:flex lg:justify-center">
-				<div className="min-w-max flex gap-1 sm:gap-3 px-2 sm:px-4">
+			<p className="2xl:hidden text-center text-xs font-bold text-gray-300 mb-3">Swipe sideways for the full bracket ↔</p>
+			<div className="w-full overflow-x-auto">
+				<div className="w-max mx-auto flex gap-1 sm:gap-3 px-2 sm:px-4">
 				<div className="flex gap-3">
 					<div className="flex flex-col justify-center gap-4">
 						<MatchupBox stageKey="W_PI_78" teamA={westSeeds[6] ?? null} seedA="7" teamB={westSeeds[7] ?? null} seedB="8" label="PI (7v8)" />
@@ -225,7 +253,7 @@ export function FullPlayoffBracket({ userId, leagueId, isLocked, onSaveSuccess }
 			</div>
 			</div>
 			{!isLocked && (
-				<button onClick={saveBracket} disabled={isSaving} className={`mx-auto mt-8 px-12 py-3 rounded-xl font-black uppercase transition-all ${saveSuccess ? 'bg-green-600' : 'bg-orange-600 hover:scale-105'} text-white shadow-xl`}>
+				<button onClick={saveBracket} disabled={isSaving} className={`mx-auto mt-8 px-12 py-3 min-h-11 rounded-xl font-black uppercase transition-all active:scale-95 disabled:opacity-60 ${saveSuccess ? 'bg-green-600' : 'bg-orange-600 sm:hover:scale-105'} text-white shadow-xl`}>
 					{isSaving ? 'Saving...' : saveSuccess ? '✔ Saved' : 'Save Picks'}
 				</button>
 			)}

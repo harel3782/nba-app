@@ -60,10 +60,15 @@ export function LeagueHeader({ leagueDetails, currentLeagueId, currentUserId, is
 		}
 	};
 
-	const copyToClipboard = () => {
-		navigator.clipboard.writeText(currentLeagueId);
-		setCopySuccess(true);
-		setTimeout(() => setCopySuccess(false), 2000);
+	const copyToClipboard = async () => {
+		try {
+			await navigator.clipboard.writeText(currentLeagueId);
+			setCopySuccess(true);
+			setTimeout(() => setCopySuccess(false), 2000);
+		} catch (err) {
+			console.error('Copy failed:', err);
+			alert(`Could not copy. League ID:\n${currentLeagueId}`);
+		}
 	};
 
 	const getWindowMessage = () => {
@@ -98,17 +103,17 @@ export function LeagueHeader({ leagueDetails, currentLeagueId, currentUserId, is
 	return (
 		<div className="w-full max-w-4xl mx-auto flex flex-wrap justify-between items-start gap-3 mb-8 px-2 border-b border-white/10 pb-4">
 			<div className="min-w-0">
-				<h2 className="text-2xl sm:text-4xl font-black text-white uppercase italic tracking-tighter drop-shadow-lg">
+				<h2 className="text-2xl sm:text-4xl font-black text-white uppercase italic tracking-tighter drop-shadow-lg break-words">
 					{leagueDetails.name}
 				</h2>
 				<div className="flex items-center gap-2 mt-2 min-w-0">
-					<div onClick={copyToClipboard} className="text-xs sm:text-sm text-blue-300 cursor-pointer hover:text-white transition-colors flex items-center gap-1 min-w-0">
+					<button type="button" onClick={copyToClipboard} className="min-h-11 text-xs sm:text-sm text-blue-300 hover:text-white active:text-white transition-colors flex items-center gap-1 min-w-0">
 						<span className="truncate max-w-[150px] sm:max-w-none">ID: {currentLeagueId}</span>
 						{copySuccess ? <span className="text-green-400 font-bold whitespace-nowrap">✓ Copied</span> : <span>📋</span>}
-					</div>
+					</button>
 					<button
 						onClick={invite}
-						className="flex-shrink-0 bg-orange-600 hover:bg-orange-500 px-3 py-1 rounded-md text-xs font-black uppercase tracking-wider text-white transition-all active:scale-95"
+						className="flex-shrink-0 bg-orange-600 hover:bg-orange-500 min-h-11 px-4 py-2.5 rounded-md text-sm font-black uppercase tracking-wider text-white transition-all active:scale-95"
 					>
 						{inviteStatus === 'copied' ? '✓ Link copied' : '🔗 Invite'}
 					</button>
@@ -117,18 +122,18 @@ export function LeagueHeader({ leagueDetails, currentLeagueId, currentUserId, is
 			<div className="flex flex-col items-end gap-3">
 				{getWindowMessage()}
 				<div className="flex flex-wrap justify-end gap-2">
-					<button onClick={() => setIsRulesOpen(true)} className="bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg text-sm text-gray-300 hover:text-white transition-all border border-white/10 flex items-center gap-2 font-bold">
+					<button onClick={() => setIsRulesOpen(true)} className="bg-white/10 hover:bg-white/20 active:scale-95 min-h-11 px-4 py-2.5 rounded-lg text-sm text-gray-300 hover:text-white transition-all border border-white/10 flex items-center gap-2 font-bold">
 						📜 Rules
 					</button>
 					{isLeagueAdmin ? (
-						<button onClick={() => setIsSettingsOpen(true)} className="bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg text-sm text-gray-300 hover:text-white transition-all border border-white/10 flex items-center gap-2 font-bold">
+						<button onClick={() => setIsSettingsOpen(true)} className="bg-white/10 hover:bg-white/20 active:scale-95 min-h-11 px-4 py-2.5 rounded-lg text-sm text-gray-300 hover:text-white transition-all border border-white/10 flex items-center gap-2 font-bold">
 							⚙️ League Settings
 						</button>
 					) : (
 						<button
 							onClick={leaveLeague}
 							disabled={leaving}
-							className="bg-red-900/20 hover:bg-red-900/40 px-4 py-2 rounded-lg text-sm text-red-300 hover:text-red-200 transition-all border border-red-500/30 flex items-center gap-2 font-bold disabled:opacity-50"
+							className="bg-red-900/20 hover:bg-red-900/40 active:scale-95 min-h-11 px-4 py-2.5 rounded-lg text-sm text-red-300 hover:text-red-200 transition-all border border-red-500/30 flex items-center gap-2 font-bold disabled:opacity-50"
 						>
 							{leaving ? 'Leaving...' : '🚪 Leave'}
 						</button>

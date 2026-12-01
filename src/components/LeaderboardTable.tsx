@@ -35,6 +35,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 	const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
 	const [standings, setStandings] = useState<Record<string, Standing>>({});
 	const [predictionsMap, setPredictionsMap] = useState<Record<string, Record<string, number>>>({});
+	const [loadError, setLoadError] = useState(false);
 
 	useEffect(() => {
 		if (leagueId) {
@@ -49,20 +50,28 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 			setLoading(true);
 		}
 
-		const { data: lbData } = await supabase
+		const { data: lbData, error: lbError } = await supabase
 			.from('leaderboard')
 			.select('user_id, username, total_score, west_score, east_score')
 			.eq('league_id', leagueId)
 			.order('total_score', { ascending: false });
 
-		const { data: actualData } = await supabase
+		const { data: actualData, error: actualError } = await supabase
 			.from('official_regular_standings')
 			.select('team_id, actual_rank, previous_rank, wins, losses');
-		
-		const { data: predsData } = await supabase
+
+		const { data: predsData, error: predsError } = await supabase
 			.from('user_regular_picks')
 			.select('user_id, team_id, predicted_rank')
 			.eq('league_id', leagueId);
+
+		if (lbError || actualError || predsError) {
+			console.error('Error loading leaderboard:', lbError ?? actualError ?? predsError);
+			setLoadError(true);
+			setLoading(false);
+			return;
+		}
+		setLoadError(false);
 
 		const sMap: Record<string, Standing> = {};
 		actualData?.forEach(s => sMap[s.team_id] = s);
@@ -98,8 +107,8 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 	};
 
 	const renderPredictionBadge = (predictedRank?: number, actualRank?: number) => {
-		if (!predictedRank) return <span className="text-gray-600 text-xs font-bold">-</span>;
-		if (actualRank === undefined) return <div className="text-gray-300 font-bold text-center bg-white/5 rounded py-1 w-8 mx-auto">{predictedRank}</div>;
+		if (!predictedRank) return <span className="text-gray-400 text-xs font-bold">-</span>;
+		if (actualRank === undefined) return <div className="text-gray-300 text-xs font-bold text-center bg-white/5 rounded py-1 w-8 mx-auto">{predictedRank}</div>;
 
 		const diff = predictedRank - actualRank;
 		const absDiff = Math.abs(diff);
@@ -113,11 +122,11 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 		const arrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '✔';
 
 		return (
-			<div className={`flex items-center justify-between px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md border font-black text-[9px] sm:text-[10px] lg:text-[11px] w-[3.2rem] sm:w-[3.5rem] lg:w-[3.8rem] mx-auto transition-all ${colorClass}`}>
-				<span className="text-white text-[10px] sm:text-[11px] lg:text-[12px]">{predictedRank}</span>
-				<div className="flex items-center gap-0.5 opacity-80">
-					<span className="text-[8px] sm:text-[8px]">{arrow}</span>
-					{absDiff !== 0 && <span className="text-[7px] sm:text-[8px]">{absDiff}</span>}
+			<div className={`flex items-center justify-between px-2 py-1 rounded-md border font-black text-xs w-14 lg:w-[3.8rem] mx-auto transition-all ${colorClass}`}>
+				<span className="text-white text-xs">{predictedRank}</span>
+				<div className="flex items-center gap-0.5">
+					<span className="text-[10px]">{arrow}</span>
+					{absDiff !== 0 && <span className="text-[10px]">{absDiff}</span>}
 				</div>
 			</div>
 		);
@@ -140,12 +149,12 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 									<img src={team.logo} alt={team.id} className="w-5 h-5 object-contain" />
 									<span className="font-bold text-gray-100 text-xs">{team.id}</span>
 								</div>
-								<div className="text-gray-400 text-[10px]">Rank: {actualRank || '-'}</div>
+								<div className="text-gray-300 text-xs">Rank {actualRank || '-'} · {s?.wins ?? '-'}-{s?.losses ?? '-'}</div>
 							</div>
 							<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
 								{leaderboard.map((user) => (
 									<div key={user.user_id} className="text-center">
-										<div className="text-[10px] font-bold text-gray-400 mb-1 truncate">
+										<div className={`text-xs font-bold mb-1 truncate ${user.user_id === currentUserId ? 'text-orange-300' : 'text-gray-300'}`}>
 											{user.user_id === currentUserId && currentUserName ? currentUserName : user.username}
 										</div>
 										<div className="flex justify-center">
@@ -246,7 +255,7 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 						{loading && (
 							<div className="flex items-center gap-2">
 								<div className="w-2 h-2 bg-orange-500 rounded-full animate-ping"></div>
-								<span className="text-[8px] font-black text-orange-500 uppercase italic">Updating...</span>
+								<span className="text-[10px] font-black text-orange-500 uppercase italic">Updating...</span>
 							</div>
 						)}
 						<ShareLeaderboardButton
@@ -271,7 +280,14 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 				</div>
 				<div className="space-y-1.5">
 					{leaderboard.length === 0 ? (
-						<div className="col-span-5 text-center py-6 text-gray-500 text-xs uppercase tracking-widest font-bold">Waiting for predictions...</div>
+						loadError ? (
+							<div className="text-center py-6 space-y-3">
+								<p className="text-red-300 text-xs uppercase tracking-widest font-bold">Couldn't load the leaderboard.</p>
+								<button onClick={fetchFullLeaderboardData} className="min-h-11 px-6 rounded-lg bg-white/10 text-white font-bold active:scale-95 transition-all">Retry</button>
+							</div>
+						) : (
+							<div className="text-center py-6 text-gray-400 text-xs uppercase tracking-widest font-bold">Waiting for predictions...</div>
+						)
 					) : (
 						leaderboard.map((user) => {
 							const diff = user.total_score - leaderScore;
@@ -279,12 +295,12 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 							return (
 								<div key={user.user_id} className={`grid grid-cols-3 sm:grid-cols-5 gap-2 text-center py-2.5 rounded-xl transition-all ${user.user_id === currentUserId ? 'bg-orange-500/15 border border-orange-500/30 shadow-lg' : 'hover:bg-white/5 border border-transparent'}`}>
 									<div className="text-left pl-2 sm:pl-3 flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-										<span className="text-[10px] sm:text-[11px] font-black text-gray-600 flex-shrink-0">{user.rank}.</span>
+										<span className="text-[11px] font-black text-gray-400 flex-shrink-0">{user.rank}.</span>
 										<span className="font-bold text-gray-100 text-xs truncate">
 											{user.user_id === currentUserId && currentUserName ? currentUserName : user.username}
 										</span>
 										{tiedOnTotal && (
-											<span title="Exact picks (tiebreaker)" className="flex-shrink-0 text-[9px] font-black text-yellow-400/90 bg-yellow-500/10 border border-yellow-500/20 rounded px-1">
+											<span title="Exact picks (tiebreaker)" className="flex-shrink-0 text-[11px] font-black text-yellow-400/90 bg-yellow-500/10 border border-yellow-500/20 rounded px-1">
 												🎯{user.exact_picks}
 											</span>
 										)}
@@ -298,6 +314,9 @@ export function LeaderboardTable({ leagueId, leagueName, currentUserId, refreshT
 						})
 					)}
 				</div>
+				{leaderboard.some(u => leaderboard.some(o => o.user_id !== u.user_id && o.total_score === u.total_score)) && (
+					<p className="text-xs text-gray-400 mt-3">🎯 = exact picks, used to break ties</p>
+				)}
 			</div>
 			<div className="w-full flex flex-col xl:flex-row gap-8 items-start">
 				<div className="sm:hidden w-full">

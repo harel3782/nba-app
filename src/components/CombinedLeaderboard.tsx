@@ -50,6 +50,7 @@ const ID_MAPPING: Record<string, string> = {
 export function CombinedLeaderboard({ leagueId, leagueName, scoringConfig, currentUserId, refreshTrigger, currentUserName }: Props) {
 	const [loading, setLoading] = useState(true);
 	const [leaderboard, setLeaderboard] = useState<UserScore[]>([]);
+	const [loadError, setLoadError] = useState(false);
 
 	useEffect(() => {
 		if (leagueId) fetchAndCalculate();
@@ -86,9 +87,11 @@ export function CombinedLeaderboard({ leagueId, leagueName, scoringConfig, curre
 			.select('team_id, actual_rank');
 
 		if (!regData || !actuals || !predicts) {
+			setLoadError(true);
 			setLoading(false);
 			return;
 		}
+		setLoadError(false);
 
 		const exact = countExactPicks(regularPicks ?? [], Object.fromEntries((standings ?? []).map(s => [s.team_id, s.actual_rank])));
 		const scores: Record<string, Omit<UserScore, 'rank'>> = {};
@@ -144,7 +147,7 @@ export function CombinedLeaderboard({ leagueId, leagueName, scoringConfig, curre
 					</div>
 				)}
 				<div className="bg-gradient-to-r from-[#1D428A] to-[#C8102E] p-4 border-b border-white/10 flex items-center justify-between gap-3">
-					<h2 className="text-lg font-black italic text-white uppercase tracking-tighter">🏆 Global Playoff Rankings</h2>
+					<h2 className="text-base sm:text-lg font-black italic text-white uppercase tracking-tighter">🏆 Global Playoff Rankings</h2>
 					<ShareLeaderboardButton
 						leagueName={leagueName}
 						title="Combined Standings"
@@ -171,16 +174,25 @@ export function CombinedLeaderboard({ leagueId, leagueName, scoringConfig, curre
 						<tbody className="divide-y divide-white/5">
 							{leaderboard.length === 0 ? (
 								<tr>
-									<td colSpan={5} className="p-4 sm:p-10 text-center text-gray-500 text-xs uppercase tracking-widest font-bold">Waiting for predictions...</td>
+									<td colSpan={5} className="p-4 sm:p-10 text-center text-gray-400 text-xs uppercase tracking-widest font-bold">
+										{loadError ? (
+											<div className="space-y-3">
+												<p className="text-red-300">Couldn't load scores.</p>
+												<button onClick={fetchAndCalculate} className="min-h-11 px-6 rounded-lg bg-white/10 text-white font-bold active:scale-95 transition-all">Retry</button>
+											</div>
+										) : 'Waiting for predictions...'}
+									</td>
 								</tr>
 							) : (
 								leaderboard.map((user) => (
 									<tr key={user.user_id} className={`transition-all ${user.user_id === currentUserId ? 'bg-orange-500/10' : 'hover:bg-white/5'}`}>
-										<td className="p-2 sm:p-4 font-black text-gray-500">{user.rank}.</td>
+										<td className="p-2 sm:p-4 font-black text-gray-400">{user.rank}.</td>
 										<td className="p-2 sm:p-4 font-bold text-white text-sm">
-											{user.user_id === currentUserId && currentUserName ? currentUserName : user.username}
+											<span className="truncate max-w-[8rem] sm:max-w-none inline-block align-middle">
+												{user.user_id === currentUserId && currentUserName ? currentUserName : user.username}
+											</span>
 											{leaderboard.some(o => o.user_id !== user.user_id && o.total_combined === user.total_combined) && (
-												<span title="Exact regular-season picks (tiebreaker)" className="ml-2 text-[9px] font-black text-yellow-400/90 bg-yellow-500/10 border border-yellow-500/20 rounded px-1 align-middle">
+												<span title="Exact regular-season picks (tiebreaker)" className="ml-2 text-[11px] font-black text-yellow-400/90 bg-yellow-500/10 border border-yellow-500/20 rounded px-1 align-middle">
 													🎯{user.exact_picks}
 												</span>
 											)}
@@ -194,6 +206,9 @@ export function CombinedLeaderboard({ leagueId, leagueName, scoringConfig, curre
 						</tbody>
 					</table>
 				</div>
+				{leaderboard.some(u => leaderboard.some(o => o.user_id !== u.user_id && o.total_combined === u.total_combined)) && (
+					<p className="text-xs text-gray-400 p-3 border-t border-white/5">🎯 = exact regular-season picks, used to break ties</p>
+				)}
 			</div>
 		</div>
 	);

@@ -63,56 +63,49 @@ export function MainContent({
 				</div>
 			)}
 
-			{activeTab === 'standings' && (
-				<div className="flex flex-col items-center gap-8 w-full animate-fade-in pb-20">
-					<LockCountdown lockAt={regularLockAt} label="Regular season picks" onExpire={onLockExpire} />
-					<div className="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-7xl mx-auto">
-						<BettingBoard ref={westRef} conference="West" userId={session.user.id} leagueId={currentLeagueId} isLocked={regularLocked} />
-						<BettingBoard ref={eastRef} conference="East" userId={session.user.id} leagueId={currentLeagueId} isLocked={regularLocked} />
-					</div>
-					{!regularLocked && (
-						<button onClick={saveAllPredictions} disabled={saveState === 'saving'} className="mt-4 px-12 py-4 bg-green-600 rounded-xl font-black uppercase tracking-widest text-white shadow-xl hover:scale-105 transition-all disabled:opacity-60 disabled:hover:scale-100">
-							{saveState === 'saving' ? 'Saving...' : 'Save All Predictions'}
-						</button>
-					)}
+			{/* Tabs stay mounted (just hidden) so unsaved standings and bracket picks survive a tab switch. */}
+			<div className={activeTab === 'standings' ? 'flex flex-col items-center gap-8 w-full animate-fade-in pb-28 sm:pb-20' : 'hidden'}>
+				<LockCountdown lockAt={regularLockAt} label="Regular season picks" onExpire={onLockExpire} />
+				<div className="grid grid-cols-1 lg:grid-cols-2 gap-8 w-full max-w-7xl mx-auto">
+					<BettingBoard ref={westRef} conference="West" userId={session.user.id} leagueId={currentLeagueId} isLocked={regularLocked} />
+					<BettingBoard ref={eastRef} conference="East" userId={session.user.id} leagueId={currentLeagueId} isLocked={regularLocked} />
 				</div>
-			)}
+				{!regularLocked && (
+					<button onClick={saveAllPredictions} disabled={saveState === 'saving'} className="sticky bottom-20 sm:bottom-4 z-40 mt-4 px-12 py-4 bg-green-600 rounded-xl font-black uppercase tracking-widest text-white shadow-2xl ring-1 ring-black/30 sm:hover:scale-105 active:scale-95 transition-all disabled:opacity-60 disabled:hover:scale-100">
+						{saveState === 'saving' ? 'Saving...' : 'Save All Predictions'}
+					</button>
+				)}
+			</div>
 
-			{activeTab === 'leaderboard' && (
-				<div className="w-full max-w-full mx-auto animate-fade-in pb-20 px-2 lg:px-8">
-					<LeaderboardTable
+			<div className={activeTab === 'leaderboard' ? 'w-full max-w-full mx-auto animate-fade-in pb-28 sm:pb-20 px-0 sm:px-2 lg:px-8' : 'hidden'}>
+				<LeaderboardTable
+					leagueId={currentLeagueId}
+					leagueName={leagueName}
+					currentUserId={session.user.id}
+					refreshTrigger={refreshTrigger}
+					currentUserName={currentUserName}
+				/>
+			</div>
+
+			<div className={activeTab === 'bracket' ? 'w-full animate-fade-in pb-28 sm:pb-20 space-y-12' : 'hidden'}>
+				<div className="max-w-4xl mx-auto sm:px-4">
+					<CombinedLeaderboard
 						leagueId={currentLeagueId}
 						leagueName={leagueName}
+						scoringConfig={scoringConfig}
 						currentUserId={session.user.id}
 						refreshTrigger={refreshTrigger}
 						currentUserName={currentUserName}
 					/>
 				</div>
-			)}
-
-			{activeTab === 'bracket' && (
-				<div className="w-full animate-fade-in pb-20 space-y-12">
-					<div className="max-w-4xl mx-auto px-4">
-						<CombinedLeaderboard
-							leagueId={currentLeagueId}
-							leagueName={leagueName}
-							scoringConfig={scoringConfig}
-							currentUserId={session.user.id}
-							refreshTrigger={refreshTrigger}
-							currentUserName={currentUserName}
-						/>
-					</div>
-					<LockCountdown lockAt={playoffLockAt} label="Playoff picks" onExpire={onLockExpire} />
-					<div className="w-full overflow-x-auto scrollbar-hide">
-						<FullPlayoffBracket
-							userId={session.user.id}
-							leagueId={currentLeagueId}
-							isLocked={playoffLocked}
-							onSaveSuccess={forceRefresh}
-						/>
-					</div>
-				</div>
-			)}
+				<LockCountdown lockAt={playoffLockAt} label="Playoff picks" onExpire={onLockExpire} />
+				<FullPlayoffBracket
+					userId={session.user.id}
+					leagueId={currentLeagueId}
+					isLocked={playoffLocked}
+					onSaveSuccess={forceRefresh}
+				/>
+			</div>
 		</div>
 	);
 }
